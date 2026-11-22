@@ -259,6 +259,14 @@ reset role;
 select test.ok((select count(*) from public.usage_events where profile_id = :'i1') = 31, 'Registro: al massimo 30 eventi per invio, tipi sconosciuti scartati');
 select test.ok((select (x->>'errors_30')::int = 1 and x->>'last_open' is not null from jsonb_array_elements(public.app_usage_report()->'people') x where x->>'name' = (select display_name from public.profiles where id = :'i1')), 'Registro: riepilogo per gli sviluppatori dal database');
 
+-- Funzioni attive (interruttori)
+set role authenticated; select set_config('request.jwt.claim.sub', :'i1', false);
+select test.ok(public.app_features() ? 'miei_turni', 'Interruttori: lo staff legge quali funzioni sono attive');
+select test.fails($$update public.app_settings set features = '{}' where id = 1$$, 'Interruttori: nessuno li cambia dall''app (nemmeno leggendo la tabella)');
+select set_config('request.jwt.claim.sub', :'mario', false);
+select test.fails($$update public.app_settings set features = '{}' where id = 1$$, 'Interruttori: nemmeno il responsabile li cambia dall''app');
+reset role;
+
 -- Strumenti di ripristino per sviluppatori (schema dev)
 reset role;
 set role authenticated; select set_config('request.jwt.claim.sub', :'mario', false);

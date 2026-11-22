@@ -4,3 +4,4 @@ tests/.mock-storage/
 node_modules/
 .env
 *.local
+.anteprime/

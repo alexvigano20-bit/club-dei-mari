@@ -1,7 +1,7 @@
 // Club dei Mari · Disponibilità dichiarate dallo staff (mese per mese)
 // e «mese di scarico» dopo un mese di allenamenti, per aiutare Mario.
 import { rpc } from './api.js';
-import { $, esc, S, R, A, act, toast, todayISO, humanShort, hhmm, KIND, availOf, availNote, staffName } from './core.js';
+import { $, esc, S, R, A, act, toast, todayISO, humanShort, hhmm, KIND, availOf, availNote, staffName, feature } from './core.js';
 
 const DOW = ['', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato', 'domenica'];
 const isoDow = (date) => { const d = new Date(date + 'T12:00').getDay(); return d === 0 ? 7 : d; };
@@ -178,7 +178,7 @@ export function addOptions(a, candidates) {
   const rank = (p) => { const v = availOf(p.id, a.id); return v === true ? 0 : v === undefined ? 1 : 2; };
   return candidates.slice().sort((x, y) => rank(x) - rank(y) || x.display_name.localeCompare(y.display_name)).map((p) => {
     const v = availOf(p.id, a.id); const rest = a.kind === 'allenamento' ? restInfo(p.id, ymOf(a.date)) : null;
-    const tag = v === true ? ' — disponibile' : v === false ? ' — NON disponibile' : ' — non ha dichiarato';
+    const tag = !feature('disponibilita') ? '' : v === true ? ' — disponibile' : v === false ? ' — NON disponibile' : ' — non ha dichiarato';
     return `<option value="${p.id}">${esc(p.display_name)}${tag}${rest ? ' · mese di scarico' : ''}</option>`;
   }).join('');
 }

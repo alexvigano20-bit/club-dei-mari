@@ -307,6 +307,25 @@ try {
   await nav(i2, 'I miei turni'); const b = i2.page.locator('.card.shift button:has-text("Ci sono")').first();
   if (await b.count()) { await b.click(); ok(await i2.page.isVisible('text=la modifica non è stata salvata'), 'Offline: scrittura bloccata con avviso (nessuna perdita silenziosa)'); }
   await shot(i2, '20-offline'); await i2.ctx.setOffline(false);
+
+  // ---------- 8. App essenziale: solo Calendario e Allenamenti (le altre funzioni spente, non cancellate) ----------
+  execSync(`psql -h /tmp -p 54329 -U postgres -d ${process.env.PGDATABASE || 'cdm_test'} -q -c "update public.app_settings set features = '{\\"miei_turni\\": false, \\"disponibilita\\": false, \\"comunicazioni\\": false}' where id = 1"`);
+  await i2.page.goto(APP); await i2.page.reload(); await i2.page.waitForSelector('h2:has-text("Calendario e allenamenti")');
+  ok(true, 'Essenziale: la pagina iniziale è il Calendario con gli allenamenti');
+  const navVisible = await i2.page.locator('.bottomnav button:not(.hidden)').allTextContents();
+  ok(navVisible.length === 2 && navVisible.join(' ').includes('Allenamenti') && navVisible.join(' ').includes('Calendario'), 'Essenziale: in basso solo Allenamenti e Calendario', navVisible.join(' | '));
+  ok(await i2.page.isVisible('#thisWeek .wk-workout[open] .workblock'), 'Essenziale: allenamento della settimana leggibile direttamente nel calendario');
+  ok(await i2.page.locator('.agenda-row .ag-staff').count() > 0, 'Essenziale: ogni serata mostra chi è di turno');
+  await shot(i2, '31-essenziale-calendario');
+  await i2.page.goto(APP + '#mine'); await i2.page.reload(); await i2.page.waitForSelector('h2:has-text("Calendario e allenamenti")');
+  ok(true, 'Essenziale: «I miei turni» spento non si apre nemmeno da un link');
+  await i2.page.locator('.agenda-row').first().click(); await i2.page.waitForSelector('#sheet:not(.hidden)');
+  ok(!(await i2.page.isVisible('#sheet button:has-text("Ci sono")')), 'Essenziale: nessun «Ci sono / Non ci sono» nei dettagli della serata');
+  await i2.page.click('.sheet-close');
+  await i2.page.click('[data-act="calMode"][data-m="mese"]'); await i2.page.waitForSelector('.monthcard.current');
+  ok(true, 'Essenziale: vista «Mese» disponibile');
+  await mario.page.goto(APP + '#plan'); await mario.page.reload(); await mario.page.waitForSelector('h2:has-text("Pianifica turni")');
+  ok(!(await mario.page.isVisible('text=Disponibilità mancanti')) && !(await mario.page.isVisible('text=Disponibilità dichiarate')), 'Essenziale: in Pianifica turni niente disponibilità');
 } catch (e) {
   ok(false, 'Errore durante il test', e.stack.split('\n').slice(0,3).join(' '));
   for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: `${SHOTS}/errore-${Math.random().toString(36).slice(2,6)}.png` }).catch(() => {});

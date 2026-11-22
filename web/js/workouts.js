@@ -39,7 +39,7 @@ function bodyHtml(body) {
     return `<div>${esc(t)}</div>`;
   }).join('');
 }
-const blocksHtml = (v) => `${v.summary ? `<p class="summary">${esc(v.summary)}</p>` : ''}${(v.blocks || []).map((b) =>
+export const blocksHtml = (v) => `${v.summary ? `<p class="summary">${esc(v.summary)}</p>` : ''}${(v.blocks || []).map((b) =>
   `<div class="workblock">${b.title ? `<b>${esc(b.title)}</b>` : ''}${b.body ? `<div class="body">${bodyHtml(b.body)}</div>` : ''}</div>`).join('')}`;
 
 // ---------------- ELENCO ----------------

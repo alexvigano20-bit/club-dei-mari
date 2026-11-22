@@ -3,7 +3,7 @@ import { rpc, callFunction } from './api.js';
 import { availSummaryHtml, addOptions, confirmRest, restInfo, reminderHtml } from './availability.js';
 import {
   $, esc, S, R, A, act, toast, isAdmin, canAttendance, staffName, activeStaff, human, humanShort, dt, hhmm, KIND,
-  activityLabel, todayISO, printHtml, printHeader, download, csv, openRequests, closeSheet, availOf,
+  activityLabel, todayISO, printHtml, printHeader, download, csv, openRequests, closeSheet, availOf, feature,
 } from './core.js';
 
 const back = '<button class="alt" style="width:100%;margin-top:16px" data-act="go" data-view="home">⌂ Torna alla pagina iniziale</button>';
@@ -94,7 +94,7 @@ export function renderAdmin(main) {
     <div class="card"><h3>Sostituzioni da gestire (${reqs.length})</h3>
       ${reqs.length ? reqs.map((r) => `<div class="item"><b>${esc(human(r.date))}</b> · ${esc(staffName(r.requested_by))}<br>${replacementForm(r)}</div>`).join('') : '<p class="muted">Nessuna richiesta aperta.</p>'}</div>
 
-    ${[G.month, shiftMonth(G.month, 1)].map((m) => reminderHtml(m, activeStaff())).join('')}
+    ${feature('disponibilita') ? [G.month, shiftMonth(G.month, 1)].map((m) => reminderHtml(m, activeStaff())).join('') : ''}
     <div class="card"><h3>Calendario</h3>
       <button style="width:100%" data-act="go" data-view="plan">Pianifica i turni del mese</button>
       <p class="muted">Oppure tocca un giorno nel <a href="#calendar" data-act="go" data-view="calendar">Calendario</a> per orari, note o per annullare una serata.</p>
@@ -319,9 +319,9 @@ export function renderPlan(main) {
       <b style="flex:3;text-align:center;text-transform:capitalize">${esc(label)}</b>
       <button class="alt sm" data-act="planMonth" data-n="1" aria-label="Mese successivo">›</button></div>
     ${!loaded ? '<div class="alert">Mese fuori dal periodo caricato.</div>' : !acts.length ? `<div class="card muted">${season ? 'Nessuna serata in questo mese (fuori stagione o tutte annullate).' : 'Nessuna serata: imposta prima la stagione.'}</div>` : `
-    ${reminderHtml(P.month, staff)}
+    ${feature('disponibilita') ? reminderHtml(P.month, staff) : ''}
     ${season ? `<div class="viewsw" role="group" aria-label="Vista"><button type="button" class="${P.mode === 'serate' ? 'on' : ''}" data-act="planMode" data-m="serate" aria-pressed="${P.mode === 'serate'}">Per singola serata</button><button type="button" class="${P.mode === 'griglia' ? 'on' : ''}" data-act="planMode" data-m="griglia" aria-pressed="${P.mode === 'griglia'}">Calendario del mese</button></div>` : ''}
-    ${season && P.mode === 'griglia' ? gridHtml(acts.filter((a) => a.status === 'attiva'), staff) + availSummaryHtml(P.month, staff) : `
+    ${season && P.mode === 'griglia' ? gridHtml(acts.filter((a) => a.status === 'attiva'), staff) + (feature('disponibilita') ? availSummaryHtml(P.month, staff) : '') : `
     <div class="card soft"><h3>Assegnazione rapida</h3>
       <div class="row" style="align-items:center">
         <select id="qPerson" style="flex:1 1 140px" aria-label="Chi"><option value="">Chi?</option>${staff.filter((p) => canTeach(p, qKind)).map((p) => `<option value="${p.id}" ${P.person === p.id ? 'selected' : ''}>${esc(p.display_name)}</option>`).join('')}</select>
@@ -330,7 +330,7 @@ export function renderPlan(main) {
       <button style="width:100%" data-act="planWeekday">Assegna per tutto il mese</button>
       <p class="small">Es. «Aldo a tutti i mercoledì»: chi è già assegnato non viene duplicato; le serate annullate sono saltate.</p></div>
     <div class="card"><h3>Turni nel mese per persona</h3><div class="row" style="gap:6px">${staff.map((p) => `<span class="pill ${count.get(p.id) ? '' : 'grey'}">${esc(p.display_name)} · ${count.get(p.id) || 0}</span>`).join('')}</div></div>
-    ${availSummaryHtml(P.month, staff)}
+    ${feature('disponibilita') ? availSummaryHtml(P.month, staff) : ''}
     <div class="row"><button class="alt" data-act="planPrint">Stampa il piano del mese</button></div>
     ${acts.map((a) => { const assigned = new Set(a.assignments.map((s) => s.profile_id)); return `<div class="card ${a.status === 'annullata' ? 'soft' : ''}" style="padding:12px">
       <b>${esc(humanShort(a.date))}</b> · ${esc(KIND[a.kind])}${a.start_time ? ' · ' + hhmm(a.start_time) : ''}${a.title ? ' · ' + esc(a.title) : ''}${a.status === 'annullata' ? ' <span class="pill red">annullata</span>' : ''}${a.provisional ? ' <span class="pill gold">da verificare</span>' : ''}
@@ -355,6 +355,7 @@ function gridHtml(acts, staff) {
     const when = humanShort(a.date);
     if (s) { const r = S.data.responses?.[s.id];
       return `<td><button class="g-as${r === 'non_ci_sono' ? ' g-alert' : ''}" data-act="gridCell" data-a="${a.id}" data-p="${p.id}" data-s="${s.id}" aria-label="${esc(p.display_name)}, ${esc(when)}: assegnato${r === 'ci_sono' ? ', ha confermato' : r === 'non_ci_sono' ? ', ha detto che non c\'è' : ''}. Tocca per togliere">${r === 'ci_sono' ? '✓' : r === 'non_ci_sono' ? '!' : '●'}</button></td>`; }
+    if (!feature('disponibilita')) return `<td><button class="g-und" data-act="gridCell" data-a="${a.id}" data-p="${p.id}" aria-label="${esc(p.display_name)}, ${esc(when)}: non assegnato. Tocca per assegnare">+</button></td>`;
     return `<td><button class="${v === true ? 'g-yes' : v === false ? 'g-no' : 'g-und'}" data-act="gridCell" data-a="${a.id}" data-p="${p.id}" aria-label="${esc(p.display_name)}, ${esc(when)}: ${v === true ? 'disponibile' : v === false ? 'NON disponibile' : 'non ha dichiarato'}. Tocca per assegnare">${v === true ? 'sì' : v === false ? 'no' : '·'}</button></td>`;
   };
   return `<div class="card" style="padding:10px"><h3 style="margin:2px 4px 8px">Calendario del mese</h3>
@@ -363,7 +364,8 @@ function gridHtml(acts, staff) {
       return `<tr><th scope="row" class="g-name">${esc(p.display_name)}<small>${n} ${n === 1 ? 'serata' : 'serate'}${rest ? ' · scarico' : ''}</small></th>${acts.map((a) => cell(p, a)).join('')}</tr>`; }).join('')}
     <tr class="g-tot"><th scope="row" class="g-name">Assegnati</th>${acts.map((a) => `<td>${a.assignments.length}</td>`).join('')}</tr>
     </tbody></table></div>
-    <p class="small"><span class="g-key g-as">●</span> assegnato · <span class="g-key g-as">✓</span> ha confermato · <span class="g-key g-as g-alert">!</span> ha detto «Non ci sono» · <span class="g-key g-yes">sì</span> disponibile · <span class="g-key g-no">no</span> non disponibile · <span class="g-key g-und">·</span> non ha dichiarato. Tocca una casella per assegnare o togliere. «Scarico»: ha allenato il mese prima (indicazione di buon senso).</p></div>`;
+    ${feature('disponibilita') ? `<p class="small"><span class="g-key g-as">●</span> assegnato · <span class="g-key g-as">✓</span> ha confermato · <span class="g-key g-as g-alert">!</span> ha detto «Non ci sono» · <span class="g-key g-yes">sì</span> disponibile · <span class="g-key g-no">no</span> non disponibile · <span class="g-key g-und">·</span> non ha dichiarato. Tocca una casella per assegnare o togliere. «Scarico»: ha allenato il mese prima (indicazione di buon senso).</p>`
+      : `<p class="small"><span class="g-key g-as">●</span> assegnato · <span class="g-key g-und">+</span> libero. Tocca una casella per assegnare o togliere. «Scarico»: ha allenato il mese prima (indicazione di buon senso).</p>`}</div>`;
 }
 const keepGrid = (p) => { const w = $('gridWrap'), x = w ? w.scrollLeft : 0, y = window.scrollY;
   return p.then((r) => { window.scrollTo(0, y); const w2 = $('gridWrap'); if (w2) w2.scrollLeft = x; return r; }); };

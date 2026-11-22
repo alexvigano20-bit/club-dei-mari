@@ -4,9 +4,9 @@ import { signIn, signOut, changePassword, hasSession, sessionUserId, rpc, ApiErr
 import {
   $, esc, S, R, A, act, toast, loadState, readCache, wipeLocal, todayISO, iso, parseISO, human, humanShort, monthLabel,
   addMonths, hhmm, dt, KIND, activityLabel, isAdmin, canWorkouts, canAttendance, staffName, activeStaff,
-  myAssignments, responseOf, openRequests, printHtml, printHeader, openSheet, closeSheet, sheetOpen, defaultRange, hooks } from './core.js';
+  myAssignments, responseOf, openRequests, printHtml, printHeader, openSheet, closeSheet, sheetOpen, defaultRange, hooks, feature } from './core.js';
 import { startMonitor, track, trackError } from './monitor.js';
-import { renderWork, isEditingWorkout, thisWeekWorkouts, workoutLinkHtml, weekLabel } from './workouts.js';
+import { renderWork, isEditingWorkout, thisWeekWorkouts, workoutLinkHtml, weekLabel, blocksHtml, mondayOf } from './workouts.js';
 import { iconMine, iconWork, iconCal, iconNotices, NAV_ICONS } from './icons.js';
 import { renderAvail, homeAvailBanner } from './availability.js';
 import { renderAdmin, renderAttendance, renderPlan, dayAdminHtml, replacementForm } from './admin.js';
@@ -28,14 +28,14 @@ async function boot() {
   } catch (e) {
     if (e.offline) {
       const c = readCache(sessionUserId());
-      if (c) { Object.assign(S, { me: c.me, data: c.data, workouts: c.workouts, range: c.range, fromCache: true, cacheTime: c.at }); }
+      if (c) { Object.assign(S, { me: c.me, data: c.data, workouts: c.workouts, range: c.range, features: c.features || {}, fromCache: true, cacheTime: c.at }); }
       else return renderOfflineEmpty();
     } else return handleAuthFailure(e);
   }
   if (S.me.must_change_password) return renderChangePassword(true);
   track('apertura');
   route(location.hash.slice(1) || 'home', true);
-  if (!localSeen('tour.v2')) go('tour');
+  if (!localSeen('tour.v3')) go('tour');
 }
 
 function handleAuthFailure(e) {
@@ -92,7 +92,7 @@ function renderLogin(message = '') {
       await signIn($('email').value, $('password').value);
       await loadState();
       if (S.me.must_change_password) return renderChangePassword(true);
-      track('apertura'); route('home'); if (!localSeen('tour.v2')) go('tour');
+      track('apertura'); route('home'); if (!localSeen('tour.v3')) go('tour');
     } catch (err) {
       if (err.code === 'revoked') wipeLocal();
       $('loginErr').innerHTML = `<div class="error">${esc(err.message)}</div>`;
@@ -120,7 +120,7 @@ function renderChangePassword(first) {
     if (a !== b) return ($('pwErr').innerHTML = '<div class="error">Le due password non coincidono.</div>');
     try {
       await changePassword(a); await rpc('mark_password_changed'); await loadState();
-      toast('Password salvata'); track('apertura'); route('home'); if (!localSeen('tour.v2')) go('tour');
+      toast('Password salvata'); track('apertura'); route('home'); if (!localSeen('tour.v3')) go('tour');
     } catch (err) { $('pwErr').innerHTML = `<div class="error">${esc(err.message)}</div>`; }
   });
 }
@@ -130,12 +130,18 @@ function renderOfflineEmpty() {
   $('main').innerHTML = '<div class="card"><h2>Sei offline</h2><p>Per il primo accesso serve una connessione internet. Riprova quando sei collegato.</p><button data-act="reload">Riprova</button></div>';
 }
 
+// App essenziale (per ora): senza «I miei turni» la pagina iniziale è il Calendario con l'allenamento della settimana
+const simple = () => !feature('miei_turni');
+
 // ======================= NAVIGAZIONE =======================
 function go(view) { route(view); }
 function route(view, replace = false) {
   if (!VIEWS.includes(view)) view = 'home';
   if (view === 'admin' && !isAdmin()) view = 'home';
   if ((view === 'attendance' && !canAttendance()) || (view === 'plan' && !isAdmin())) view = 'home';
+  // funzioni spente: non si raggiungono nemmeno da un link vecchio
+  if ((view === 'mine' && !feature('miei_turni')) || (view === 'avail' && !feature('disponibilita')) || (view === 'notices' && !feature('comunicazioni'))) view = 'home';
+  if (view === 'home' && simple()) view = 'calendar';
   S.scroll[S.view] = window.scrollY;
   S.view = view;
   track('sezione', view);
@@ -144,7 +150,7 @@ function route(view, replace = false) {
   closeSheet();
   render();
   window.scrollTo(0, view === 'calendar' ? 0 : (S.scroll[view] || 0));
-  if (view === 'calendar') requestAnimationFrame(() => document.querySelector('.monthcard.current')?.scrollIntoView({ block: 'start' }));
+  if (view === 'calendar' && calMode() === 'mese') requestAnimationFrame(() => document.querySelector('.monthcard.current')?.scrollIntoView({ block: 'start' }));
 }
 
 function render() {
@@ -152,7 +158,10 @@ function render() {
   chrome(S.view !== 'tour');
   $('greeting').textContent = `Ciao ${S.me.display_name}!`;
   $('subtitle').textContent = isAdmin() ? 'Responsabile del club' : canWorkouts() ? 'Staff · allenamenti' : 'Turni e allenamenti, senza complicazioni.';
-  document.querySelectorAll('.bottomnav button').forEach((b) => b.classList.toggle('active', b.dataset.view === S.view));
+  const navOn = { mine: feature('miei_turni'), work: true, calendar: true, notices: feature('comunicazioni') };
+  const navBtns = [...document.querySelectorAll('.bottomnav button')];
+  navBtns.forEach((b) => { b.classList.toggle('active', b.dataset.view === S.view); b.classList.toggle('hidden', !navOn[b.dataset.view]); });
+  $('bottomnav').style.gridTemplateColumns = `repeat(${navBtns.filter((b) => navOn[b.dataset.view]).length},1fr)`;
   const n = openRequests().length + 0;
   $('noticeBadge').textContent = n; $('noticeBadge').classList.toggle('hidden', !n || !isAdmin());
   renderBanner();
@@ -188,25 +197,27 @@ function renderHome(main) {
       <button class="tile" data-act="go" data-view="mine"><span class="ico">${iconMine()}</span>I miei turni</button>
       <button class="tile" data-act="go" data-view="work"><span class="ico">${iconWork()}</span>Allenamenti${canWorkouts() && drafts ? `<span class="count">${drafts} bozza/e</span>` : ''}</button>
       <button class="tile" data-act="go" data-view="calendar"><span class="ico">${iconCal()}</span>Calendario</button>
-      <button class="tile" data-act="go" data-view="notices"><span class="ico">${iconNotices()}</span>Comunicazioni${open ? `<span class="count">${open} sostituzione/i</span>` : ''}</button>
+      ${feature('comunicazioni') ? `<button class="tile" data-act="go" data-view="notices"><span class="ico">${iconNotices()}</span>Comunicazioni${open ? `<span class="count">${open} sostituzione/i</span>` : ''}</button>` : ''}
     </div>
     ${thisWeekWorkouts().map((w) => `<div class="card"><span class="pill gold">QUESTA SETTIMANA</span><h3>Allenamento: ${esc(w.published.title)}</h3>
       <p class="small">Vale per tutte le serate della ${esc(weekLabel(w.week_of))}.</p><button style="width:100%" data-act="wOpen" data-id="${w.id}">Apri la scheda</button></div>`).join('')}
-    ${homeAvailBanner()}
+    ${feature('disponibilita') ? homeAvailBanner() : ''}
     <div class="card"><h3>Il tuo prossimo turno</h3>
       ${next.length ? next.map(({ activity: a, assignment: s }) => `<div class="item"><span class="tag">${esc(KIND[a.kind])}</span>
         <p><b>${esc(human(a.date))}</b>${a.start_time ? ' · ' + hhmm(a.start_time) : ''}<br>
         <span class="muted">Con: ${esc(a.assignments.filter((x) => x.id !== s.id).map((x) => staffName(x.profile_id)).join(', ') || 'nessun altro assegnato')}</span></p>
         ${respStatus(s.id)}</div>`).join('') : '<p class="muted">Nessun turno in programma.</p>'}
     </div>
-    <div class="rolebar">
+    ${rolebar()}`;
+}
+
+const rolebar = () => `<div class="rolebar">
       ${isAdmin() ? '<button data-act="go" data-view="plan">Pianifica turni</button><button class="alt" data-act="go" data-view="admin">Gestione Club</button>' : ''}
       ${canAttendance() ? '<button class="alt" data-act="go" data-view="attendance">Registro presenze</button>' : ''}
       ${canWorkouts() ? '<button class="alt" data-act="go" data-view="work">✎ Carica o rivedi un allenamento</button>' : ''}
       <button class="ghost" data-act="password">Cambia password</button>
       <button class="ghost" data-act="logout">Esci da questo telefono</button>
     </div>`;
-}
 
 function respStatus(assignmentId) {
   const r = responseOf(assignmentId);
@@ -298,10 +309,57 @@ function calendarMonths() {
   return out;
 }
 
+// ---------- Calendario per settimane: allenamento della settimana + serate con i turni di tutti ----------
+const CAL = { mode: null, back: 0, weeks: 6 };
+// app essenziale: si apre sulle settimane; app completa: sul mese (come prima)
+const calMode = () => CAL.mode || (simple() ? 'settimane' : 'mese');
+const addDaysISO = (d, n) => { const x = parseISO(d); x.setDate(x.getDate() + n); return iso(x); };
+const dayShort = (d) => parseISO(d).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' });
+function weekHtml(mon, current) {
+  const sun = addDaysISO(mon, 6);
+  const acts = (S.data?.activities || []).filter((a) => a.date >= mon && a.date <= sun)
+    .sort((x, y) => (x.date + (x.start_time || '')).localeCompare(y.date + (y.start_time || '')));
+  const ws = (S.workouts || []).filter((w) => w.status === 'pubblicato' && w.published && w.week_of === mon);
+  const hasTraining = acts.some((a) => a.kind === 'allenamento' && a.status === 'attiva');
+  const staff = (a) => a.assignments.length
+    ? a.assignments.map((x) => x.profile_id === S.me.id ? `<b class="me">${esc(staffName(x.profile_id))}</b>` : esc(staffName(x.profile_id))).join(' · ')
+    : '<span class="muted">da assegnare</span>';
+  return `<section class="weekcard ${current ? 'current' : ''}" ${current ? 'id="thisWeek"' : ''}>
+    <h3>${current ? '<span class="pill gold">QUESTA SETTIMANA</span> ' : ''}<span class="wk-range">${esc(dayShort(mon))} – ${esc(dayShort(sun))}</span></h3>
+    ${acts.length ? `<div class="agenda">${acts.map((a) => `<button class="agenda-row ${a.status === 'annullata' ? 'cancel' : ''} ${a.assignments.some((x) => x.profile_id === S.me.id) ? 'mine' : ''}" data-act="day" data-date="${a.date}">
+        <span class="ag-day">${esc(parseISO(a.date).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric' }))}</span>
+        <span class="ag-main"><span class="ag-what">${esc(KIND[a.kind])}${a.start_time ? ' · ' + hhmm(a.start_time) + (a.end_time ? '–' + hhmm(a.end_time) : '') : ''}${a.status === 'annullata' ? ' · <b>annullata</b>' : ''}</span>
+        <span class="ag-staff">${a.status === 'annullata' ? '' : staff(a)}</span></span></button>`).join('')}</div>`
+      : '<p class="small muted">Nessuna serata in calendario.</p>'}
+    ${ws.map((w) => `<details class="wk-workout" ${current ? 'open' : ''}><summary><span>Allenamento</span> ${esc(w.published.title)}</summary>
+      ${blocksHtml(w.published)}<button class="alt sm" data-act="wOpen" data-id="${w.id}">Apri la scheda · stampa</button></details>`).join('')}
+    ${!ws.length && hasTraining ? '<p class="small muted">Allenamento della settimana non ancora pubblicato.</p>' : ''}
+  </section>`;
+}
+function renderWeeks(main) {
+  const mon = mondayOf(todayISO());
+  const list = [];
+  for (let i = -CAL.back; i < CAL.weeks; i++) list.push(addDaysISO(mon, 7 * i));
+  return `${CAL.back < 8 ? '<button class="alt sm" style="width:100%" data-act="wkPrev">↑ Settimana precedente</button>' : ''}
+    ${list.map((m) => weekHtml(m, m === mon)).join('')}
+    <button class="alt" style="width:100%" data-act="wkMore">Mostra altre settimane</button>`;
+}
+A.wkPrev = () => { CAL.back++; const y = window.scrollY, h = document.body.scrollHeight; render(); window.scrollTo(0, y + document.body.scrollHeight - h); };
+A.wkMore = () => { CAL.weeks += 4; render(); };
+A.calMode = (el) => { CAL.mode = el.dataset.m; render(); requestAnimationFrame(() => (calMode() === 'settimane' ? $('thisWeek') : document.querySelector('.monthcard.current'))?.scrollIntoView({ block: 'start' })); };
+
 function renderCalendar(main) {
+  const mode = calMode();
+  const sw = `<div class="viewsw" role="group" aria-label="Vista del calendario"><button type="button" class="${mode === 'settimane' ? 'on' : ''}" data-act="calMode" data-m="settimane" aria-pressed="${mode === 'settimane'}">Settimana per settimana</button><button type="button" class="${mode === 'mese' ? 'on' : ''}" data-act="calMode" data-m="mese" aria-pressed="${mode === 'mese'}">Mese</button></div>`;
+  if (mode === 'settimane') {
+    main.innerHTML = `<h2>Calendario e allenamenti</h2>
+      <p class="muted">Ogni settimana: l'allenamento (uguale per tutte le serate) e chi è di turno. Tocca una serata per i dettagli.</p>
+      ${sw}${renderWeeks(main)}${simple() ? rolebar() : backBtn()}`;
+    return;
+  }
   const map = byDate(); const t = todayISO(); const nowKey = t.slice(0, 7);
   const minLoaded = S.range.from.slice(0, 7);
-  main.innerHTML = `<h2>Calendario staff</h2>
+  main.innerHTML = `<h2>Calendario staff</h2>${sw}
     <div class="row"><button data-act="printCal">Stampa / Salva PDF</button></div>
     <div class="legend"><span><i class="l-mine"></i>I tuoi turni</span><span><i class="l-has"></i>Attività staff</span><span><i class="l-course"></i>Corso</span></div>
     <p class="muted">Scorri verso l'alto per i mesi successivi. Tocca un giorno per vedere attività e persone assegnate.</p>
@@ -309,7 +367,7 @@ function renderCalendar(main) {
     <div class="monthflow">${calendarMonths().map((d) => {
       const y = d.getFullYear(), m = d.getMonth() + 1, key = `${y}-${String(m).padStart(2, '0')}`;
       return `<section class="monthcard ${key === nowKey ? 'current' : ''}" id="m-${key}"><h3>${esc(monthLabel(y, m))}</h3>${key < minLoaded ? '<p class="small">Mese non caricato.</p>' : monthHtml(y, m, map, t)}</section>`;
-    }).join('')}</div>${backBtn()}`;
+    }).join('')}</div>${simple() ? rolebar() : backBtn()}`;
 }
 
 A.calPrev = async () => {
@@ -334,11 +392,11 @@ export function openDay(date) {
         <p><b>Staff:</b> ${esc(a.assignments.map((s) => staffName(s.profile_id)).join(' · ') || 'da assegnare')}</p>
         ${a.notes ? `<p class="small">${esc(a.notes)}</p>` : ''}
         ${workoutLinkHtml(a)}
-        ${mine && a.status === 'attiva' ? `<p><b>Il tuo turno</b></p>${respStatus(mine.id)}${date >= t ? respondButtons(mine.id) : ''}` : ''}
+        ${mine && a.status === 'attiva' ? (feature('miei_turni') ? `<p><b>Il tuo turno</b></p>${respStatus(mine.id)}${date >= t ? respondButtons(mine.id) : ''}` : '<p><b>Sei di turno</b></p>') : ''}
         ${isAdmin() ? dayAdminHtml(a) : ''}
       </div>`;
     }).join('') : '<p class="muted">Nessuna attività inserita per questo giorno.</p>'}
-    ${!acts.some((a) => a.assignments.some((s) => s.profile_id === S.me.id)) && !isAdmin() ? '<div class="alert">Non sei assegnato a questa giornata: puoi consultarla, ma solo Mario assegna i turni e registra le presenze effettive.</div>' : ''}
+    ${!acts.some((a) => a.assignments.some((s) => s.profile_id === S.me.id)) && !isAdmin() && feature('miei_turni') ? '<div class="alert">Non sei assegnato a questa giornata: puoi consultarla, ma solo Mario assegna i turni e registra le presenze effettive.</div>' : ''}
     ${isAdmin() ? dayAdminHtml(null, date) : ''}`;
   openSheet(html);
 }
@@ -392,7 +450,14 @@ A.annArchive = (el) => { if (confirm('Togliere questo avviso dalla bacheca?')) a
 const insertAnnouncement = (title, body) => rpc('post_announcement', { p_title: title, p_body: body });
 
 // ======================= GUIDA =======================
-const tourSteps = () => [
+const tourSteps = () => simple() ? [
+  ['Benvenuto al Club dei Mari', 'Per ora l\'app fa due cose: il calendario delle serate con i turni di tutti e gli allenamenti della settimana. Le trovi nei due pulsanti in basso. La Guida resta in alto a destra.'],
+  ['Calendario e allenamenti', 'Il «Calendario» si apre sulla settimana in corso: in alto l\'allenamento della settimana, uguale per tutte le serate, e sotto le serate con chi è di turno (il tuo nome è in grassetto). Scorri per le settimane successive, oppure passa alla vista «Mese». Tocca una serata per i dettagli.'],
+  ['Allenamenti', 'In «Allenamenti» trovi tutte le schede pubblicate da Fabio e Mario e lo storico delle stagioni passate, con la ricerca per parola. Si leggono, si stampano e si salvano in PDF.'],
+  ...(isAdmin() ? [['Pianifica turni', 'In fondo al Calendario trovi «Pianifica turni»: la prima volta imposti la stagione (da che giorno a che giorno, giorni e orari di allenamenti e corsi), poi assegni chi segue ogni serata, anche «a tutti i mercoledì» con un tocco, oppure dalla tabella «Calendario del mese».'], ['Gestione Club', 'Staff e accessi, registro presenze, esportazioni.']] : []),
+  ...(canWorkouts() ? [['Caricare un allenamento', 'In «Allenamenti» tocca «Carica PDF». L\'app propone le schede già impaginate: confrontale con l\'originale e solo dopo tocca «Approva e pubblica». Ogni scheda vale per una settimana, dal lunedì alla domenica.']] : []),
+  ['Privacy', 'L\'app conserva solo nome, email, turni e presenze. Gli altri vedono il tuo nome e i turni. Dati su server UE. Per vedere, correggere o cancellare i tuoi dati: info@clubdeimari.com.'],
+] : [
   ['Benvenuto al Club dei Mari', 'I quattro pulsanti in basso sono sempre a portata di pollice: I miei turni, Allenamenti, Calendario, Comunicazioni (una bacheca di avvisi). La Guida resta in alto a destra.'],
   ['Le tue disponibilità', 'Per prima cosa indica i tuoi impegni: da «I miei turni» → «Le mie disponibilità» scegli il mese e segna le serate in cui ci sei (✓) e quelle in cui non puoi (✕), per lavoro a turni, orari o viaggi. Se sei libero sempre negli stessi giorni usa «Ripeti ogni settimana» (es. tutti i martedì e giovedì, anche fino a fine stagione) e poi correggi solo le eccezioni. Puoi aggiungere una nota, per esempio «il martedì arrivo alle 21:30». Puoi aggiornarle in qualsiasi momento durante l\'anno, mese per mese: Mario le usa per preparare i turni.'],
   ['I tuoi turni', 'Mario assegna i turni. Su ogni tuo turno puoi toccare «Ci sono» o «Non ci sono». Non puoi assegnarti turni da solo né spostarli.'],
@@ -414,7 +479,7 @@ function renderTour(main) {
 }
 A.tourNext = () => { if (tourStep >= tourSteps().length - 1) return A.tourEnd(); tourStep++; render(); };
 A.tourBack = () => { tourStep = Math.max(0, tourStep - 1); render(); };
-A.tourEnd = () => { markSeen('tour.v2'); tourStep = 0; route('home'); };
+A.tourEnd = () => { markSeen('tour.v3'); tourStep = 0; route('home'); };
 
 // ======================= AZIONI GENERALI =======================
 A.go = (el) => route(el.dataset.view);

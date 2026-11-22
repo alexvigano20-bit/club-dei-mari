@@ -4,6 +4,9 @@ import { rpc, ApiError, forgetSession } from './api.js';
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Funzioni attive: quelle spente restano nell'app ma non si vedono (si riaccendono dal database)
+export const feature = (k) => !!S.features?.[k];
+
 // Collegamenti opzionali (impostati da app.js): es. registro degli errori
 export const hooks = { onActError: null };
 
@@ -84,7 +87,7 @@ export function saveCache() {
   try {
     if (!S.me) return;
     const workouts = (S.workouts || []).filter((w) => w.status === 'pubblicato').map((w) => ({ ...w, files: [] }));
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: S.me.id, at: Date.now(), me: S.me, data: S.data, workouts, range: S.range }));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: S.me.id, at: Date.now(), me: S.me, data: S.data, workouts, range: S.range, features: S.features }));
   } catch {}
 }
 export function readCache(uid) {
@@ -104,8 +107,9 @@ export function defaultRange() {
 
 export async function loadState() {
   S.range = S.range || defaultRange();
-  const [data, workouts, avail] = await Promise.all([rpc('app_state', { p_from: S.range.from, p_to: S.range.to }), rpc('app_workouts'),
-    rpc('app_availability', { p_from: S.range.from, p_to: S.range.to })]);
+  const [data, workouts, avail, features] = await Promise.all([rpc('app_state', { p_from: S.range.from, p_to: S.range.to }), rpc('app_workouts'),
+    rpc('app_availability', { p_from: S.range.from, p_to: S.range.to }), rpc('app_features').catch(() => null)]);
+  S.features = features || {};
   if (!data?.me) { const e = new ApiError('Il tuo accesso è stato disattivato.', { status: 403, code: 'revoked' }); throw e; }
   data.avail = avail || { items: [], notes: [] };
   S.me = data.me; S.data = data; S.workouts = workouts; S.fromCache = false; S.cacheTime = Date.now();

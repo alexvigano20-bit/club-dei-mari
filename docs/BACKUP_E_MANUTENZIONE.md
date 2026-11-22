@@ -78,3 +78,13 @@ Schema `dev`, usabile solo dal database (assistente o SQL Editor di Supabase), m
 
 ## Avvio sicuro
 `web/js/boot.js`: se l'app non parte entro 10 secondi mostra «L'app non si è avviata» con un pulsante che svuota la memoria dell'app sul telefono e la ricarica. `tests/syntax_check.sh` blocca la pubblicazione se il codice ha errori di sintassi.
+
+
+## Funzioni attive (dal 22/11/2026)
+Su indicazione di Fabio e Alessandro l'app si introduce un pezzo alla volta: per ora solo **Calendario** (settimana per settimana, con l'allenamento della settimana e i turni di tutti) e **Allenamenti**. Le altre funzioni non sono cancellate: sono spente con un interruttore in `public.app_settings` e si riaccendono senza aggiornare l'app.
+- Stato: `select features from public.app_settings;`
+- Accendere: `update public.app_settings set features = features || '{"miei_turni": true}' where id = 1;` (oppure `"disponibilita"`, `"comunicazioni"`)
+- `miei_turni`: «I miei turni», «Ci sono / Non ci sono», sostituzioni; con questa accesa torna anche la pagina iniziale a riquadri.
+- `disponibilita`: disponibilità mensili, promemoria WhatsApp, sì/no nella tabella di Mario.
+- `comunicazioni`: bacheca.
+Ogni cambio finisce nel registro modifiche. Dall'app nessuno, nemmeno il responsabile, può cambiare gli interruttori.
