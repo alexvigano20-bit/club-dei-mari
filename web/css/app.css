@@ -1,4 +1,6 @@
 /* Club dei Mari · Staff — stile derivato dalla demo V4 approvata */
+/* ciò che è nascosto resta nascosto, qualunque stile abbia (funzioni messe da parte) */
+[hidden]{display:none !important}
 :root{
   /* Colori ricavati dal logo e dalla scritta del Club dei Mari */
   --navy:#0d4a8f; --petrol:#2e5aa8; --petrol-d:#244b8f; --sky:#e7eef9; --sky2:#f1f5fc;

@@ -8,6 +8,8 @@ import {
 
 const back = '<button class="alt" style="width:100%;margin-top:16px" data-act="go" data-view="home">⌂ Torna alla pagina iniziale</button>';
 const G = { adminData: null, created: null, sheet: null, month: todayISO().slice(0, 7) };
+// tipi di attività proponibili (i corsi, messi da parte, non si propongono)
+const kinds = (keep) => Object.entries(KIND).filter(([v]) => v !== 'corso' || feature('corsi') || keep === 'corso');
 // chi può essere assegnato a un tipo di attività (corsi / allenamenti)
 export const canTeach = (p, kind) => kind === 'altro' || (kind === 'corso' ? p.teaches_courses !== false : p.teaches_trainings !== false);
 const rolePills = (p) => `${p.is_admin ? '<span class="pill">responsabile</span> ' : ''}${feature('corsi') && p.teaches_courses !== false ? '<span class="pill">corsi</span> ' : ''}${p.teaches_trainings !== false ? '<span class="pill">allenamenti</span> ' : ''}${p.can_manage_workouts ? '<span class="pill gold">scrive gli allenamenti</span>' : ''}`;
@@ -37,8 +39,8 @@ function activityForm(a, date) {
   const k = a?.id || 'new-' + date;
   return `<div data-form="${k}">
     <label>Data</label><input type="date" id="f-date-${k}" value="${esc(a?.date || date)}">
-    <label>Tipo</label><select id="f-kind-${k}">${Object.entries(KIND).map(([v, l]) => `<option value="${v}" ${a?.kind === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-    <label>Titolo (facoltativo)</label><input id="f-title-${k}" maxlength="80" value="${esc(a?.title || '')}" placeholder="es. Corso base">
+    <label>Tipo</label><select id="f-kind-${k}">${kinds(a?.kind).map(([v, l]) => `<option value="${v}" ${a?.kind === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <label>Titolo (facoltativo)</label><input id="f-title-${k}" maxlength="80" value="${esc(a?.title || '')}" placeholder="es. Allenamento speciale">
     <div class="row"><div style="flex:1"><label>Inizio</label><input type="time" id="f-start-${k}" value="${esc(hhmm(a?.start_time))}"></div>
       <div style="flex:1"><label>Fine</label><input type="time" id="f-end-${k}" value="${esc(hhmm(a?.end_time))}"></div></div>
     <label>Note</label><input id="f-notes-${k}" maxlength="1000" value="${esc(a?.notes || '')}">
@@ -101,7 +103,7 @@ export function renderAdmin(main) {
       <details><summary>Crea serate ricorrenti (es. lun/mer/ven)</summary>
         <div class="row"><div style="flex:1"><label>Dal</label><input type="date" id="serFrom"></div><div style="flex:1"><label>Al</label><input type="date" id="serTo"></div></div>
         <label>Giorni</label><div class="row">${['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'].map((d, i) => `<label class="check" style="flex:0 0 auto"><input type="checkbox" class="serDay" value="${i + 1}"> ${d}</label>`).join('')}</div>
-        <label>Tipo</label><select id="serKind">${Object.entries(KIND).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+        <label>Tipo</label><select id="serKind">${kinds().map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
         <label>Titolo (facoltativo)</label><input id="serTitle" maxlength="80">
         <div class="row"><div style="flex:1"><label>Inizio</label><input type="time" id="serStart"></div><div style="flex:1"><label>Fine</label><input type="time" id="serEnd"></div></div>
         <label class="check"><input type="checkbox" id="serProv"> Da verificare (provvisorie)</label>
@@ -131,7 +133,7 @@ export function renderAdmin(main) {
     <div class="card"><h3>Dati e sicurezza</h3>
       <button class="alt" style="width:100%" data-act="exportAll">↓ Esporta tutti i dati (copia di sicurezza)</button>
       <p class="small">File JSON completo (staff, calendario, turni, risposte, sostituzioni, presenze, allenamenti, storico). I PDF originali restano nell'archivio privato: vedi la procedura di backup.</p>
-      <details><summary>Ultime modifiche registrate</summary><div class="audit">${(G.adminData.audit || []).map(auditLine).join('') || '<p class="muted">Nessuna.</p>'}</div></details>
+      <details><summary>Ultime modifiche registrate</summary><div class="audit">${(G.adminData.audit || []).filter(visibleAudit).map(auditLine).join('') || '<p class="muted">Nessuna.</p>'}</div></details>
       <details><summary>Passaggio di responsabilità</summary><p class="small">Per affidare l'amministrazione a un'altra persona: apri «Gestisci» sul suo nome e attiva «Responsabile». Poi, se serve, quella persona toglie il ruolo al precedente. Deve restare sempre almeno un responsabile attivo. Non esistono accessi nascosti.</p></details></div>
     ${back}`;
 }
@@ -142,6 +144,14 @@ async function loadAdmin() {
 
 const TABLES = { dev: 'Ripristino dati (sviluppatori)', assignments: 'Turno', activities: 'Attività', attendance_records: 'Presenza', profiles: 'Staff', replacement_requests: 'Sostituzione',
   availability_responses: 'Risposta', workouts: 'Allenamento', workout_files: 'PDF', announcements: 'Comunicazione', profile_private: 'Contatti' };
+// righe del registro che riguardano i corsi (messi da parte): non si mostrano
+function visibleAudit(l) {
+  if (feature('corsi')) return true;
+  const n = l.new || {}, o = l.old || {};
+  if (l.table_name === 'activities') return (n.kind || o.kind) !== 'corso';
+  const act = n.activity_id || o.activity_id;
+  return !(act && S.hiddenCourses?.has(act));
+}
 function auditLine(l) {
   const n = l.new || {}, o = l.old || {};
   let what = '';
@@ -246,7 +256,7 @@ export function renderAttendance(main) {
 let loadingSheet = false;
 async function loadSheet() {
   if (loadingSheet) return; loadingSheet = true;
-  try { const { from, to } = monthRange(G.month); const rows = await rpc('attendance_sheet', { p_from: from, p_to: to }); G.sheet = { month: G.month, rows }; R.render(); }
+  try { const { from, to } = monthRange(G.month); const rows = (await rpc('attendance_sheet', { p_from: from, p_to: to }) || []).filter((r) => feature('corsi') || r.kind !== 'corso'); G.sheet = { month: G.month, rows }; R.render(); }
   catch (e) { toast(e.message, true); } finally { loadingSheet = false; }
 }
 A.attMonth = (el) => { G.month = el.value || G.month; G.sheet = null; R.render(); };

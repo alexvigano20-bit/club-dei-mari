@@ -111,7 +111,11 @@ export async function loadState() {
     rpc('app_availability', { p_from: S.range.from, p_to: S.range.to }), rpc('app_features').catch(() => null)]);
   S.features = features || {};
   // corsi messi da parte: restano nel database, l'app li tratta come se non esistessero
-  if (!S.features.corsi && Array.isArray(data.activities)) data.activities = data.activities.filter((a) => a.kind !== 'corso');
+  S.hiddenCourses = new Set();
+  if (!S.features.corsi && Array.isArray(data.activities)) {
+    data.activities.forEach((a) => a.kind === 'corso' && S.hiddenCourses.add(a.id));
+    data.activities = data.activities.filter((a) => a.kind !== 'corso');
+  }
   if (!data?.me) { const e = new ApiError('Il tuo accesso è stato disattivato.', { status: 403, code: 'revoked' }); throw e; }
   data.avail = avail || { items: [], notes: [] };
   S.me = data.me; S.data = data; S.workouts = workouts; S.fromCache = false; S.cacheTime = Date.now();
