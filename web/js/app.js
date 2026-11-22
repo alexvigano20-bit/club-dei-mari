@@ -361,7 +361,7 @@ function renderCalendar(main) {
   const minLoaded = S.range.from.slice(0, 7);
   main.innerHTML = `<h2>Calendario staff</h2>${sw}
     <div class="row"><button data-act="printCal">Stampa / Salva PDF</button></div>
-    <div class="legend"><span><i class="l-mine"></i>I tuoi turni</span><span><i class="l-has"></i>Attività staff</span><span><i class="l-course"></i>Corso</span></div>
+    <div class="legend"><span><i class="l-mine"></i>I tuoi turni</span><span><i class="l-has"></i>Attività staff</span>${feature('corsi') ? '<span><i class="l-course"></i>Corso</span>' : ''}</div>
     <p class="muted">Scorri verso l'alto per i mesi successivi. Tocca un giorno per vedere attività e persone assegnate.</p>
     <div class="calbar"><button class="alt sm" data-act="calPrev">↑ Mesi precedenti</button><button class="sm" data-act="calToday">Oggi</button></div>
     <div class="monthflow">${calendarMonths().map((d) => {
@@ -454,7 +454,7 @@ const tourSteps = () => simple() ? [
   ['Benvenuto al Club dei Mari', 'Per ora l\'app fa due cose: il calendario delle serate con i turni di tutti e gli allenamenti della settimana. Le trovi nei due pulsanti in basso. La Guida resta in alto a destra.'],
   ['Calendario e allenamenti', 'Il «Calendario» si apre sulla settimana in corso: in alto l\'allenamento della settimana, uguale per tutte le serate, e sotto le serate con chi è di turno (il tuo nome è in grassetto). Scorri per le settimane successive, oppure passa alla vista «Mese». Tocca una serata per i dettagli.'],
   ['Allenamenti', 'In «Allenamenti» trovi tutte le schede pubblicate da Fabio e Mario e lo storico delle stagioni passate, con la ricerca per parola. Si leggono, si stampano e si salvano in PDF.'],
-  ...(isAdmin() ? [['Pianifica turni', 'In fondo al Calendario trovi «Pianifica turni»: la prima volta imposti la stagione (da che giorno a che giorno, giorni e orari di allenamenti e corsi), poi assegni chi segue ogni serata, anche «a tutti i mercoledì» con un tocco, oppure dalla tabella «Calendario del mese».'], ['Gestione Club', 'Staff e accessi, registro presenze, esportazioni.']] : []),
+  ...(isAdmin() ? [['Pianifica turni', `In fondo al Calendario trovi «Pianifica turni»: la prima volta imposti la stagione (da che giorno a che giorno, giorni e orari degli allenamenti${feature('corsi') ? ' e dei corsi' : ''}), poi assegni chi segue ogni serata, anche «a tutti i mercoledì» con un tocco, oppure dalla tabella «Calendario del mese».`], ['Gestione Club', 'Staff e accessi, registro presenze, esportazioni.']] : []),
   ...(canWorkouts() ? [['Caricare un allenamento', 'In «Allenamenti» tocca «Carica PDF». L\'app propone le schede già impaginate: confrontale con l\'originale e solo dopo tocca «Approva e pubblica». Ogni scheda vale per una settimana, dal lunedì alla domenica.']] : []),
   ['Privacy', 'L\'app conserva solo nome, email, turni e presenze. Gli altri vedono il tuo nome e i turni. Dati su server UE. Per vedere, correggere o cancellare i tuoi dati: info@clubdeimari.com.'],
 ] : [

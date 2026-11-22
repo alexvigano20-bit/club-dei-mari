@@ -21,4 +21,4 @@ reset role;
 update public.profiles set must_change_password = false where id <> '10000000-0000-0000-0000-0000000000b2';
 
 -- Le prove dell'interfaccia controllano tutte le funzioni: qui sono tutte accese
-update public.app_settings set features = '{"miei_turni": true, "disponibilita": true, "comunicazioni": true}' where id = 1;
+update public.app_settings set features = '{"miei_turni": true, "disponibilita": true, "comunicazioni": true, "corsi": true}' where id = 1;

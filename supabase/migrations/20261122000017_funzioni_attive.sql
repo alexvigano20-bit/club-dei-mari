@@ -7,6 +7,7 @@
 --   miei_turni     «I miei turni», risposte «Ci sono / Non ci sono», sostituzioni
 --   disponibilita  disponibilità mensili dello staff e promemoria
 --   comunicazioni  bacheca
+--   corsi          corsi (serate, ruolo «Corsi», orari nella stagione): per ora come se non esistessero
 -- =====================================================================
 
 create table if not exists public.app_settings (
@@ -15,7 +16,7 @@ create table if not exists public.app_settings (
   updated_at timestamptz not null default now()
 );
 insert into public.app_settings(id, features)
-values (1, '{"miei_turni": false, "disponibilita": false, "comunicazioni": false}')
+values (1, '{"miei_turni": false, "disponibilita": false, "comunicazioni": false, "corsi": false}')
 on conflict (id) do nothing;
 
 alter table public.app_settings enable row level security;

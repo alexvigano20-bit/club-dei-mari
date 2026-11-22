@@ -87,4 +87,5 @@ Su indicazione di Fabio e Alessandro l'app si introduce un pezzo alla volta: per
 - `miei_turni`: «I miei turni», «Ci sono / Non ci sono», sostituzioni; con questa accesa torna anche la pagina iniziale a riquadri.
 - `disponibilita`: disponibilità mensili, promemoria WhatsApp, sì/no nella tabella di Mario.
 - `comunicazioni`: bacheca.
+- `corsi` (spento dal 22/11/2026): serate dei corsi, ruolo «Corsi» dello staff, orari dei corsi nella stagione. Restano nel database e, se Mario modifica la stagione mentre sono spenti, gli orari dei corsi si conservano così come sono.
 Ogni cambio finisce nel registro modifiche. Dall'app nessuno, nemmeno il responsabile, può cambiare gli interruttori.

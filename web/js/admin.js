@@ -10,9 +10,9 @@ const back = '<button class="alt" style="width:100%;margin-top:16px" data-act="g
 const G = { adminData: null, created: null, sheet: null, month: todayISO().slice(0, 7) };
 // chi può essere assegnato a un tipo di attività (corsi / allenamenti)
 export const canTeach = (p, kind) => kind === 'altro' || (kind === 'corso' ? p.teaches_courses !== false : p.teaches_trainings !== false);
-const rolePills = (p) => `${p.is_admin ? '<span class="pill">responsabile</span> ' : ''}${p.teaches_courses !== false ? '<span class="pill">corsi</span> ' : ''}${p.teaches_trainings !== false ? '<span class="pill">allenamenti</span> ' : ''}${p.can_manage_workouts ? '<span class="pill gold">scrive gli allenamenti</span>' : ''}`;
+const rolePills = (p) => `${p.is_admin ? '<span class="pill">responsabile</span> ' : ''}${feature('corsi') && p.teaches_courses !== false ? '<span class="pill">corsi</span> ' : ''}${p.teaches_trainings !== false ? '<span class="pill">allenamenti</span> ' : ''}${p.can_manage_workouts ? '<span class="pill gold">scrive gli allenamenti</span>' : ''}`;
 const roleChecks = (pre, p = {}) => `<div class="small" style="margin-top:6px">Cosa segue? (scelta rapida)</div>
-  <label class="check"><input type="checkbox" id="${pre}C" ${p.teaches_courses !== false ? 'checked' : ''}> Corsi</label>
+  <label class="check" ${feature('corsi') ? '' : 'hidden'}><input type="checkbox" id="${pre}C" ${p.teaches_courses !== false ? 'checked' : ''}> Corsi</label>
   <label class="check"><input type="checkbox" id="${pre}T" ${p.teaches_trainings !== false ? 'checked' : ''}> Allenamenti</label>
   <label class="check"><input type="checkbox" id="${pre}W" ${p.can_manage_workouts ? 'checked' : ''}> Scrive e pubblica gli allenamenti (come Fabio)</label>`;
 
@@ -164,7 +164,7 @@ A.staffCreate = (el) => {
   const name = $('nName').value.trim(), email = $('nEmail').value.trim(), pw = $('nPw').value;
   if (!name || !email) return toast('Inserisci nome ed email', true);
   if (pw.length < 8) return toast('La password temporanea deve avere almeno 8 caratteri', true);
-  if (!$('nC').checked && !$('nT').checked && !$('nW').checked) return toast('Scegli almeno: corsi, allenamenti o scrive gli allenamenti', true);
+  if (!$('nC').checked && !$('nT').checked && !$('nW').checked) return toast(feature('corsi') ? 'Scegli almeno: corsi, allenamenti o scrive gli allenamenti' : 'Scegli almeno: allenamenti o scrive gli allenamenti', true);
   act(async () => {
     await callFunction('admin-users', { action: 'create', email, display_name: name, temp_password: pw,
       can_manage_workouts: $('nW').checked, teaches_courses: $('nC').checked, teaches_trainings: $('nT').checked });
@@ -313,7 +313,7 @@ export function renderPlan(main) {
   main.innerHTML = `<h2>Pianifica turni</h2>
     ${season ? `<div class="card soft" style="padding:12px"><b>Stagione ${esc(season.name)}</b> · dal ${esc(humanShort(season.start_date))} al ${esc(humanShort(season.end_date))}<br>
       <span class="small">${esc(slotSummary(season.slots))}</span><br><button class="ghost sm" data-act="seasonEdit" data-id="${season.id}">✎ Modifica la stagione</button></div>`
-      : `<div class="card"><h3>1 · Prima imposta la stagione</h3><p>Quando iniziano e finiscono le attività quest'anno, in che giorni e a che ora ci sono allenamenti e corsi. L'app crea le serate; poi assegni gli istruttori mese per mese.</p>
+      : `<div class="card"><h3>1 · Prima imposta la stagione</h3><p>Quando iniziano e finiscono le attività quest'anno, in che giorni e a che ora ci sono ${feature('corsi') ? 'allenamenti e corsi' : 'gli allenamenti'}. L'app crea le serate; poi assegni gli istruttori mese per mese.</p>
       <button style="width:100%" data-act="seasonEdit">＋ Imposta la stagione</button></div>`}
     <div class="calbar"><button class="alt sm" data-act="planMonth" data-n="-1" aria-label="Mese precedente">‹</button>
       <b style="flex:3;text-align:center;text-transform:capitalize">${esc(label)}</b>
@@ -431,7 +431,7 @@ function slotSummary(slots) {
     const byTime = {}; for (const x of xs) (byTime[`${x.start}–${x.end}`] ||= []).push(x.isodow);
     return `${label}: ` + Object.entries(byTime).map(([t, ds]) => `${ds.sort().map((d) => DOW_SHORT[d]).join(' · ')} ${t}`).join('; ');
   };
-  return [part('allenamento', 'Allenamenti'), part('corso', 'Corsi')].filter(Boolean).join(' — ');
+  return [part('allenamento', 'Allenamenti'), feature('corsi') ? part('corso', 'Corsi') : ''].filter(Boolean).join(' — ');
 }
 function defaultSeason() {
   const now = new Date(); const y = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1;
@@ -453,13 +453,15 @@ A.seasonEdit = (el) => {
       <div class="row"><div style="flex:1"><label>Dal</label><input type="date" id="s-start" value="${esc(s.start_date)}"></div>
         <div style="flex:1"><label>Al</label><input type="date" id="s-end" value="${esc(s.end_date)}"></div></div></div>
     ${kindBlock('allenamento', 'Quando ci sono gli allenamenti?', s.slots)}
-    ${kindBlock('corso', 'Quando ci sono i corsi?', s.slots)}
+    ${feature('corsi') ? kindBlock('corso', 'Quando ci sono i corsi?', s.slots) : ''}
     ${s.id ? '<p class="small">Se togli un giorno o cambi un orario, le serate future non più previste vengono tolte; quelle che hanno già istruttori assegnati restano e te le segnalo.</p>' : '<p class="small">Le serate vengono create dal giorno di oggi (o dall\'inizio della stagione) fino alla fine. Festività e chiusure si annullano poi dal Calendario.</p>'}
     <button style="width:100%" data-act="seasonSave" data-id="${s.id || ''}">${s.id ? 'Salva le modifiche' : 'Crea la stagione e le serate'}</button>`));
 };
 A.seasonSave = (el) => {
   const slots = [];
-  for (const k of ['allenamento', 'corso']) {
+  // corsi messi da parte: si conservano così come sono nella stagione, senza mostrarli
+  if (!feature('corsi')) slots.push(...((S.data.seasons || []).find((x) => x.id === el.dataset.id)?.slots || []).filter((x) => x.kind === 'corso'));
+  for (const k of feature('corsi') ? ['allenamento', 'corso'] : ['allenamento']) {
     const start = $(`s-${k}-start`).value, end = $(`s-${k}-end`).value;
     const days = [...document.querySelectorAll(`.s-${k}:checked`)].map((x) => +x.value);
     if (days.length && !(start && end && start < end)) return toast('Controlla gli orari: «dalle» deve essere prima di «alle»', true);
@@ -467,7 +469,7 @@ A.seasonSave = (el) => {
   }
   const name = $('s-name').value.trim(), from = $('s-start').value, to = $('s-end').value;
   if (!name || !from || !to || to <= from) return toast('Controlla nome e date della stagione', true);
-  if (!slots.length) return toast('Scegli almeno un giorno di allenamento o di corso', true);
+  if (!slots.some((x) => feature('corsi') || x.kind !== 'corso')) return toast(feature('corsi') ? 'Scegli almeno un giorno di allenamento o di corso' : 'Scegli almeno un giorno di allenamento', true);
   act(async () => {
     const r = await rpc('admin_save_season', { p_id: el.dataset.id || null, p_name: name, p_start: from, p_end: to, p_slots: slots });
     S.range = { from: from < S.range.from ? from : S.range.from, to: to > S.range.to ? to : S.range.to };

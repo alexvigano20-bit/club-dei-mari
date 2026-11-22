@@ -316,6 +316,7 @@ try {
   ok(navVisible.length === 2 && navVisible.join(' ').includes('Allenamenti') && navVisible.join(' ').includes('Calendario'), 'Essenziale: in basso solo Allenamenti e Calendario', navVisible.join(' | '));
   ok(await i2.page.isVisible('#thisWeek .wk-workout[open] .workblock'), 'Essenziale: allenamento della settimana leggibile direttamente nel calendario');
   ok(await i2.page.locator('.agenda-row .ag-staff').count() > 0, 'Essenziale: ogni serata mostra chi è di turno');
+  ok(!(await i2.page.locator('.agenda-row .ag-what').allTextContents()).some((t) => t.includes('Corso')), 'Essenziale: corsi messi da parte, non compaiono');
   await shot(i2, '31-essenziale-calendario');
   await i2.page.goto(APP + '#mine'); await i2.page.reload(); await i2.page.waitForSelector('h2:has-text("Calendario e allenamenti")');
   ok(true, 'Essenziale: «I miei turni» spento non si apre nemmeno da un link');
